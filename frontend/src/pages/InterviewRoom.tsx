@@ -19,6 +19,7 @@ import { api } from '@/lib/api'
 import { MicMonitor, stopStream, tone } from '@/lib/audio'
 import { codingById } from '@/lib/bank'
 import { MODES } from '@/lib/config'
+import { isReadyReply, novaOpening } from '@/lib/nova'
 import { repo } from '@/lib/repo'
 import { cancelSpeech, Recognizer, speak, sttSupported } from '@/lib/speech'
 import type { AskedQuestion, CodingProblem, Evaluation, Interaction, InterviewRecord, Question, Turn } from '@/lib/types'
@@ -55,6 +56,8 @@ function Room({ first }: { first: Question }) {
   const [interim, setInterim] = useState('')
   const [phase, setPhase] = useState<NovaState>('connecting')
   const [caption, setCaption] = useState('')
+  const [intro, setIntro] = useState(true) // NOVA's opening, before the first question
+  const opening = useMemo(() => novaOpening(config), [config])
   const [busy, setBusy] = useState(false)
   const [paused, setPaused] = useState(false)
   const [elapsed, setElapsed] = useState(0)
@@ -79,8 +82,9 @@ function Room({ first }: { first: Question }) {
   const qStart = useRef(performance.now())
   const askedAt = useRef(0)
   const outcome = useRef<string>('')
-  const stateRef = useRef({ answer, interim, history, evals, current, busy, paused, phase, finishing, code })
-  stateRef.current = { answer, interim, history, evals, current, busy, paused, phase, finishing, code }
+  const stateRef = useRef({ answer, interim, history, evals, current, busy, paused, phase, finishing, code, intro })
+  stateRef.current = { answer, interim, history, evals, current, busy, paused, phase, finishing, code, intro }
+  const beginRef = useRef<() => void>(() => undefined)
 
   /* ---------------------------------------------------------------- media */
   useEffect(() => {
@@ -122,7 +126,9 @@ function Room({ first }: { first: Question }) {
   useEffect(() => {
     if (!voice) return
     const r = new Recognizer(config.language, {
-      onFinal: (t) => { if (t) { setAnswer((a) => (a ? `${a} ${t}` : t)); setInterim(''); setPromptSubmit(false) } },
+      onFinal: (t) => {
+        if (stateRef.current.intro) { if (isReadyReply(t)) beginRef.current(); return }
+        if (t) { setAnswer((a) => (a ? `${a} ${t}` : t)); setInterim(''); setPromptSubmit(false) } },
       onInterim: (t) => { setInterim(t); if (t) setPromptSubmit(false) },
       onError: (err) => {
         if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'unsupported') {
@@ -169,12 +175,32 @@ function Room({ first }: { first: Question }) {
     startListening(q)
   }, [voice, prefs.voiceURI, prefs.rate, config.language, startListening])
 
-  // First question (re-runs safely under StrictMode: speech is cancelled on cleanup).
+  // Opening: NOVA greets the candidate and waits for a go-ahead (re-runs safely under StrictMode).
   useEffect(() => {
-    const t = setTimeout(() => void ask(first), 350)
-    return () => { clearTimeout(t); cancelSpeech() }
+    let alive = true
+    const t = setTimeout(async () => {
+      if (voice) {
+        setPhase('speaking')
+        await speak(opening.join(' '), { voiceURI: prefs.voiceURI, rate: prefs.rate, lang: config.language }, novaLevel)
+        if (!alive || !stateRef.current.intro) return
+        if (micOn) rec.current?.resume() // listen for "ready"
+      }
+      setPhase('idle')
+    }, 350)
+    return () => { alive = false; clearTimeout(t); cancelSpeech() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const begin = useCallback(() => {
+    if (!stateRef.current.intro) return
+    setIntro(false)
+    cancelSpeech()
+    rec.current?.pause()
+    setAnswer(''); setInterim('')
+    startedAt.current = Date.now() // the interview clock starts with the first question
+    void ask(first)
+  }, [ask, first])
+  beginRef.current = begin
 
   /* ---------------------------------------------------------------- finishing */
   // Navigate first, then clear the hand-off state: clearing it while this room is still
@@ -219,7 +245,7 @@ function Room({ first }: { first: Question }) {
   /* ---------------------------------------------------------------- submitting */
   const submit = useCallback(async (opts: { skipped?: boolean; timedOut?: boolean } = {}) => {
     const s = stateRef.current
-    if (s.busy || s.finishing || s.phase === 'speaking' || s.phase === 'connecting') return
+    if (s.intro || s.busy || s.finishing || s.phase === 'speaking' || s.phase === 'connecting') return
     const q = s.current
     let text = (q.is_coding ? s.code : `${s.answer} ${s.interim}`).trim()
     if (q.is_coding && text && outcome.current) text += `\n\n[Test results] ${outcome.current}`
@@ -256,7 +282,7 @@ function Room({ first }: { first: Question }) {
 
   /* ---------------------------------------------------------------- timers */
   useEffect(() => {
-    if (paused || finishing) return
+    if (paused || finishing || intro) return
     const t = setInterval(() => {
       setElapsed((Date.now() - startedAt.current) / 1000)
       if (stateRef.current.phase !== 'listening' || stateRef.current.busy) return
@@ -269,7 +295,7 @@ function Room({ first }: { first: Question }) {
       })
     }, 1000)
     return () => clearInterval(t)
-  }, [paused, finishing, prefs.countdownSounds])
+  }, [paused, finishing, intro, prefs.countdownSounds])
 
   // Pausing shifts the start time so pauses don't count toward the interview length.
   const pausedAt = useRef<number | null>(null)
@@ -360,9 +386,9 @@ function Room({ first }: { first: Question }) {
   const limit = current.time_limit ? Math.round(current.time_limit * (1 + prefs.extraTimePct / 100)) : null
   const transcript = `${answer}${interim ? `${answer ? ' ' : ''}${interim}` : ''}`
   const statusText = useMemo(() => ({
-    idle: 'Ready', connecting: 'Connecting…', speaking: 'NOVA is speaking', listening: voice && micOn && !current.is_coding ? 'Listening…' : 'Your turn',
+    idle: intro ? 'Waiting for you' : 'Ready', connecting: 'Connecting…', speaking: 'NOVA is speaking', listening: voice && micOn && !current.is_coding ? 'Listening…' : 'Your turn',
     thinking: 'NOVA is evaluating…', completed: 'Interview complete', error: 'Connection issue',
-  }[phase]), [phase, voice, micOn, current.is_coding])
+  }[phase]), [phase, voice, micOn, current.is_coding, intro])
 
   /* ---------------------------------------------------------------- render */
   if (finishing && finishing !== 'closing') {
@@ -392,11 +418,11 @@ function Room({ first }: { first: Question }) {
           {isDemo && <Tip content="Scored by the rule-based demo evaluator"><span><Badge tone="cyan">Demo</Badge></span></Tip>}
         </div>
         <div className="ml-auto flex items-center gap-2 text-sm">
-          <span className="hidden text-fg-3 md:inline">Q{answeredCount + 1}</span>
+          <span className="hidden text-fg-3 md:inline">{intro ? 'Intro' : `Q${answeredCount + 1}`}</span>
           <span className="flex items-center gap-1.5 rounded-lg border border-line bg-card-2 px-2.5 py-1 font-mono text-xs tabular-nums" aria-label="Elapsed time">
             <Clock className="size-3.5 text-fg-3" />{fmtDuration(elapsed)}<span className="text-fg-3">/ {fmtDuration(total)}</span>
           </span>
-          <Tip content={paused ? 'Resume' : 'Pause'}><Button size="icon-sm" variant="secondary" onClick={togglePause} aria-label={paused ? 'Resume' : 'Pause'}>{paused ? <Play /> : <Pause />}</Button></Tip>
+          <Tip content={paused ? 'Resume' : 'Pause'}><Button size="icon-sm" variant="secondary" onClick={togglePause} disabled={intro} aria-label={paused ? 'Resume' : 'Pause'}>{paused ? <Play /> : <Pause />}</Button></Tip>
           <Button size="sm" variant="danger" onClick={() => setConfirmEnd(true)} disabled={!!finishing}><Square className="!size-3" />End</Button>
         </div>
       </header>
@@ -415,6 +441,21 @@ function Room({ first }: { first: Question }) {
             {limit != null && remaining != null && phase === 'listening' && <TimerRing remaining={remaining} limit={limit} />}
           </div>
 
+          {intro ? (
+            <div className="card-surface rounded-2xl p-5">
+              <Badge tone="primary" className="mb-3">NOVA · Introduction</Badge>
+              <div className="space-y-3">
+                {opening.map((line, k) => (
+                  <motion.p key={k} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + k * 0.35 }} className="text-[17px] leading-relaxed">{line}</motion.p>
+                ))}
+              </div>
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <Button variant="gradient" onClick={begin} disabled={phase === 'connecting'}><Play />I’m ready, let’s begin</Button>
+                {voice && micOn && phase === 'idle' && <span className="text-xs text-fg-3">or just say “ready”</span>}
+                {phase === 'speaking' && <button className="text-xs text-fg-3 underline hover:text-fg" onClick={begin}>Skip intro</button>}
+              </div>
+            </div>
+          ) : (
           <div className="card-surface rounded-2xl p-5">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <Badge tone={current.kind === 'followup' ? 'cyan' : current.kind === 'coding' ? 'warning' : 'primary'}>{current.kind === 'followup' ? 'Follow-up' : current.kind === 'coding' ? 'Coding' : 'Question'}</Badge>
@@ -431,6 +472,7 @@ function Room({ first }: { first: Question }) {
               <Button size="sm" variant="ghost" onClick={clarify} loading={clarifying} disabled={busy || phase === 'speaking' || !!finishing}><HelpCircle />Clarify</Button>
             </div>
           </div>
+          )}
         </section>
 
         {/* Candidate side */}
@@ -468,8 +510,8 @@ function Room({ first }: { first: Question }) {
                 value={transcript}
                 onChange={(e) => { setAnswer(e.target.value); setInterim('') }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void submit() } }}
-                placeholder={phase === 'speaking' ? 'Listen to the question…' : voice ? 'Start speaking. Your words appear here.' : 'Type your answer…'}
-                disabled={busy || !!finishing || phase === 'connecting'}
+                placeholder={intro ? 'NOVA will ask the first question once you’re ready.' : phase === 'speaking' ? 'Listen to the question…' : voice ? 'Start speaking. Your words appear here.' : 'Type your answer…'}
+                disabled={busy || !!finishing || phase === 'connecting' || intro}
                 className="min-h-[160px] flex-1 resize-none text-[15px]"
                 aria-label="Your answer"
               />
@@ -496,8 +538,8 @@ function Room({ first }: { first: Question }) {
               </>
             )}
             <div className="ml-auto flex gap-2">
-              <Button variant="secondary" onClick={() => void submit({ skipped: true })} disabled={busy || !!finishing || phase === 'speaking' || phase === 'connecting'}><SkipForward />Skip</Button>
-              <Button onClick={() => void submit()} loading={busy} disabled={!!finishing || phase === 'speaking' || phase === 'connecting' || paused}><Send />Submit answer</Button>
+              <Button variant="secondary" onClick={() => void submit({ skipped: true })} disabled={intro || busy || !!finishing || phase === 'speaking' || phase === 'connecting'}><SkipForward />Skip</Button>
+              <Button onClick={() => void submit()} loading={busy} disabled={intro || !!finishing || phase === 'speaking' || phase === 'connecting' || paused}><Send />Submit answer</Button>
             </div>
           </div>
         </section>

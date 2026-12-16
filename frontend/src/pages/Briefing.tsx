@@ -8,8 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Badge, Card } from '@/components/ui/primitives'
 import { api } from '@/lib/api'
 import { MODES, PERSONALITIES, PRESSURE_LEVELS } from '@/lib/config'
-import { cancelSpeech, speak } from '@/lib/speech'
-import { firstName } from '@/lib/utils'
+import { cancelSpeech } from '@/lib/speech'
 import { useSetup } from '@/store/interview'
 import { useSession } from '@/store/session'
 
@@ -41,19 +40,6 @@ export default function Briefing() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // NOVA introduces itself once (voice modes only).
-  useEffect(() => {
-    if (prefs.interaction === 'text') return
-    const intro = `Hi ${firstName(config.candidate_name)}, I'm NOVA. This is a ${mode?.label ?? 'mock interview'} for the ${config.role} role, about ${config.duration_min} minutes long. ` +
-      (config.pressure_level ? `Pressure mode is on, so each answer has a timer. ` : '') +
-      `Take a moment to think before you answer. When you're ready, press start.`
-    const t = setTimeout(() => {
-      void speak(intro, { voiceURI: prefs.voiceURI, rate: prefs.rate, lang: config.language, onStart: () => setState('speaking'), onEnd: () => setState((s) => (s === 'speaking' ? 'idle' : s)) }, level)
-    }, 500)
-    return () => { clearTimeout(t); cancelSpeech() }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
   if (!checked) return <Navigate to="/app/new" replace />
 
   const start = () => { cancelSpeech(); nav('/interview', { replace: true }) }
@@ -77,7 +63,7 @@ export default function Briefing() {
         <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col items-center text-center">
           <NovaOrb state={state} levelRef={level} size="xl" />
           <div className="mt-4 text-sm text-fg-3" aria-live="polite">
-            {error ? 'NOVA could not connect' : !ready ? 'NOVA is preparing your first question…' : state === 'speaking' ? 'NOVA is speaking…' : 'NOVA is ready when you are'}
+            {error ? 'NOVA could not connect' : !ready ? 'NOVA is preparing your first question…' : 'NOVA will introduce itself when you start'}
           </div>
         </motion.div>
 
