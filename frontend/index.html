@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#080B14" />
+    <meta name="description" content="InterviewX — practice realistic AI mock interviews with NOVA. Technical, behavioural, coding and Pressure Mode interviews with detailed, evidence-based reports." />
+    <meta property="og:title" content="InterviewX — Practice under pressure. Perform with confidence." />
+    <meta property="og:description" content="Meet NOVA, your personal AI interviewer for data, ML and AI roles." />
+    <meta property="og:type" content="website" />
+    <title>InterviewX — AI Mock Interviews with NOVA</title>
+    <script>
+      try {
+        var s = JSON.parse(localStorage.getItem('ix:ui') || '{}');
+        if (s.state && s.state.theme === 'light') document.documentElement.classList.remove('dark');
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <noscript>InterviewX requires JavaScript to run.</noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
