@@ -7,6 +7,9 @@ export const SITE_URL = (import.meta.env.VITE_SITE_URL as string | undefined) ||
 
 export const GUEST_INTERVIEW_LIMIT = 3
 
+/** Creator credit shown across the site. */
+export const AUTHOR = 'Rishu Gupta'
+
 /** sessionStorage key: job description handed from Resume Manager to interview setup. */
 export const JD_PREFILL_KEY = 'ix:jd-prefill'
 

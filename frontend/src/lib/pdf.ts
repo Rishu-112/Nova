@@ -1,6 +1,7 @@
 /** Text-based PDF export of an interview report (no screenshots: crisp, small, searchable). */
 import type { InterviewRecord } from './types'
 import { readinessLevel } from './analytics'
+import { AUTHOR } from './config'
 import { fmtDuration } from './utils'
 
 export async function exportReportPdf(r: InterviewRecord) {
@@ -62,7 +63,7 @@ export async function exportReportPdf(r: InterviewRecord) {
   for (let p = 1; p <= pages; p++) {
     doc.setPage(p)
     doc.setFontSize(8); doc.setTextColor(140, 146, 165)
-    doc.text(`InterviewX · page ${p} of ${pages}`, W - M, H - 24, { align: 'right' })
+    doc.text(`InterviewX by ${AUTHOR} · page ${p} of ${pages}`, W - M, H - 24, { align: 'right' })
   }
   doc.save(`InterviewX-${r.config.role.replace(/\s+/g, '-')}-${r.created_at.slice(0, 10)}.pdf`)
 }

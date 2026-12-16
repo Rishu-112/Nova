@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Logo } from '@/components/brand/Logo'
+import { AUTHOR } from '@/lib/config'
 
 const UPDATED = 'December 17, 2026'
 
@@ -60,6 +61,7 @@ export default function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
         <div className="mt-12 flex gap-4 border-t border-line pt-6 text-sm">
           <Link to="/privacy" className="text-primary hover:underline">Privacy</Link>
           <Link to="/terms" className="text-primary hover:underline">Terms</Link>
+          <span className="ml-auto text-fg-3">Built by {AUTHOR}</span>
         </div>
       </main>
     </div>

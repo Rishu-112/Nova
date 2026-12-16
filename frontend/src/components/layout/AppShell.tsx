@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Badge, Kbd, Tip } from '@/components/ui/primitives'
 import { useAchievements, useBank, useInterviews, usePlans } from '@/hooks/useData'
 import { ACHIEVEMENTS } from '@/lib/analytics'
+import { AUTHOR } from '@/lib/config'
 import { cn, firstName } from '@/lib/utils'
 import { useAuth } from '@/store/auth'
 import { useUI } from '@/store/ui'
@@ -51,6 +52,7 @@ function Sidebar({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: (
           </div>
         ))}
       </div>
+      {!collapsed && <div className="shrink-0 border-t border-line px-5 py-3 text-[11px] text-fg-3">Built by <span className="font-medium text-fg-2">{AUTHOR}</span></div>}
     </nav>
   )
 }

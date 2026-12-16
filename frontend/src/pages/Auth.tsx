@@ -7,7 +7,7 @@ import { Logo } from '@/components/brand/Logo'
 import { NovaOrb } from '@/components/nova/NovaOrb'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/primitives'
-import { SUPABASE_ENABLED } from '@/lib/config'
+import { AUTHOR, SUPABASE_ENABLED } from '@/lib/config'
 import { useAuth } from '@/store/auth'
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'reset' | 'callback'
@@ -161,6 +161,7 @@ export default function Auth({ mode }: { mode: Mode }) {
             </>
           )}
         </motion.div>
+        <p className="text-center text-xs text-fg-3">Built by <span className="font-medium text-fg-2">{AUTHOR}</span></p>
       </div>
 
       <div className="relative hidden overflow-hidden border-l border-line bg-bg-2 lg:block">

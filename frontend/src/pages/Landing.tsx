@@ -11,7 +11,7 @@ import { NovaOrb, type NovaState } from '@/components/nova/NovaOrb'
 import { VoiceWave } from '@/components/nova/VoiceWave'
 import { Button } from '@/components/ui/button'
 import { Badge, Card } from '@/components/ui/primitives'
-import { ROLES } from '@/lib/config'
+import { ROLES, AUTHOR } from '@/lib/config'
 import { cancelSpeech, speak } from '@/lib/speech'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/store/auth'
@@ -347,7 +347,7 @@ export function Footer() {
           <div className="space-y-2"><div className="font-medium">Legal</div><Link to="/privacy" className="block text-fg-2 hover:text-fg">Privacy policy</Link><Link to="/terms" className="block text-fg-2 hover:text-fg">Terms of use</Link></div>
         </div>
       </div>
-      <div className="border-t border-line py-5 text-center text-xs text-fg-3">© {new Date().getFullYear()} InterviewX. Company-style simulations are unofficial practice and imply no affiliation.</div>
+      <div className="border-t border-line py-5 text-center text-xs text-fg-3">© {new Date().getFullYear()} InterviewX · Built by <span className="font-medium text-fg-2">{AUTHOR}</span>. Company-style simulations are unofficial practice and imply no affiliation.</div>
     </footer>
   )
 }
