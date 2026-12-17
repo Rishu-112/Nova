@@ -5,10 +5,15 @@ import { BrowserRouter } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import App from './App'
 import { TooltipProvider } from './components/ui/primitives'
+import { API_URL } from './lib/config'
 import './index.css'
 import { applyTheme, useUI } from './store/ui'
 
 applyTheme(useUI.getState().theme)
+
+// Wake the API early: the free Render plan sleeps when idle and takes ~50 s to start.
+// Fire-and-forget, so the server is usually warm by the time an interview begins.
+fetch(`${API_URL}/health`, { mode: 'cors', cache: 'no-store' }).catch(() => {})
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } })
 
